@@ -779,13 +779,17 @@ function useStore(sport = DEFAULT_SPORT) {
   // même quand rien n'a changé, ce qui gonflait kv_store_history d'un instantané quasi identique
   // à chaque tick (320 Mo constatés). On n'écrit (et on ne snapshotte) que si ça a vraiment changé.
   const lastPersistedRef = useRef({});
-  // Historique (annulation) : une copie COMPLÈTE par clé au plus toutes les 15 min. Avant, chaque frappe dans un champ
+  // Historique (annulation) : une copie COMPLÈTE par clé au plus toutes les 3 h. Avant, chaque frappe dans un champ
   // enregistré créait une copie entière (kv_store_history = 204 Mo sur 350 Mo le 13/10/2026).
   const lastSnapAtRef = useRef({});
   const snapshotThrottled = useCallback((key, value) => {
-    const now = Date.now();
-    if (now - (lastSnapAtRef.current[key] || 0) < 15 * 60 * 1000) return;
+    // Mémorisé sur l'appareil : sinon chaque rechargement de page recréait aussitôt une copie complète (disque Supabase saturé le 26/11/2026).
+    const now = Date.now(), lsKey = "cpb_snap:" + key;
+    let last = lastSnapAtRef.current[key] || 0;
+    try { last = Math.max(last, +localStorage.getItem(lsKey) || 0); } catch {}
+    if (now - last < 3 * 60 * 60 * 1000) return;
     lastSnapAtRef.current[key] = now;
+    try { localStorage.setItem(lsKey, String(now)); } catch {}
     storage.snapshot(key, value).catch(() => {});
   }, []);
   const persistNow = useCallback(async (key, value) => {
