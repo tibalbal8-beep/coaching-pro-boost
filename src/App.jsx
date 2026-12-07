@@ -678,7 +678,7 @@ function useStore(sport = DEFAULT_SPORT) {
       try { const tm = await storage.get("teams"); if (tm) setTeams(JSON.parse(tm.value)); } catch { hadError = true; }
       try { const at = await storage.get("activeTeamId"); if (at) setActiveTeamId(JSON.parse(at.value)); } catch { hadError = true; }
       try { const pl = await storage.get("players"); setPlayers(pl ? JSON.parse(pl.value) : []); } catch { hadError = true; }
-      try { const pt = await storage.get("playTags"); setPlayTags(pt ? JSON.parse(pt.value) : []); } catch { hadError = true; }
+      try { const pt = await storage.get("playTags"); setPlayTags(normTagList(pt ? JSON.parse(pt.value) : [])); } catch { hadError = true; }
       try { const cl = await storage.get("clubLogo"); if (cl) setClubLogo(cl.value); } catch { hadError = true; }
       if (hadError) setLoadError(true);
       setLoaded(true);
@@ -1011,7 +1011,7 @@ function useStore(sport = DEFAULT_SPORT) {
     setPlays(nextWithMeta);
     persist(playsKey, JSON.stringify(stripped));
   };
-  const savePlayTags = (next) => { setPlayTags(next); persist("playTags", JSON.stringify(next)); };
+  const savePlayTags = (next) => { next = normTagList(next); setPlayTags(next); persist("playTags", JSON.stringify(next)); };
   const saveClubLogo = async (dataUrl) => { setClubLogo(dataUrl); if (dataUrl) await storage.set("clubLogo", dataUrl); else await storage.delete("clubLogo"); };
 
   return { exercises, sessions, themes, formats, playTypes, teams, activeTeamId, players, individualSessions, matchSessions, videoScoutSessions, scoutReports, gameThemes, saveGameThemes, updateGameTheme, coreLoaded, espoirs, saveEspoirs, recruit, saveRecruit, refreshShared, teamAnalyses, leagueGames, saveLeagueGames, leagueData, saveLeagueData, plays, playTags, clubLogo, saveExercises, saveSessions, saveThemes, saveFormats, savePlayTypes, saveTeams, saveActiveTeamId, savePlayers, saveIndividualSessions, saveMatchSessions, saveVideoScoutSessions, saveScoutReports, updateScoutReport, saveTeamAnalyses, savePlays, savePlayTags, saveClubLogo, loaded, loadError, matchSyncPending, persist };
@@ -11316,8 +11316,8 @@ function PlayForm({ onSave, onCancel, initial, playTags, savePlayTags, playTypes
     if (!trimmed) return;
     // Réutilise le mot-clé existant (même casse) s'il y en a déjà un similaire, plutôt que de
     // créer un quasi-doublon (ex: "Ecran" vs "ecran").
-    const existing = playTags.find(t => t.toLowerCase() === trimmed.toLowerCase());
-    const finalTag = existing || trimmed;
+    const existing = playTags.find(t => playTagKey(t) === playTagKey(trimmed));
+    const finalTag = existing || (trimmed.replace(/^e_/i, "").charAt(0).toUpperCase() + trimmed.replace(/^e_/i, "").slice(1));
     if (!existing) savePlayTags([...playTags, finalTag]);
     if (!selectedTags.includes(finalTag)) setSelectedTags(prev => [...prev, finalTag]);
     setNewTagInput("");
@@ -12032,7 +12032,7 @@ function CoachingProBoost({ session }) {
   useEffect(() => {
     if (!loaded) return;
     const used = [...new Set(plays.flatMap(p => p.tags || []))];
-    const missing = used.filter(t => !playTags.includes(t));
+    const missing = used.filter(t => !playTags.some(x => playTagKey(x) === playTagKey(t)));
     if (missing.length > 0) savePlayTags([...playTags, ...missing]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, plays]);
@@ -19945,6 +19945,7 @@ const normPlayTags = (list) => {
   const label = (t) => { const v = best[playTagKey(t)]?.v || String(t).trim(); return v.charAt(0).toUpperCase() + v.slice(1); };
   return list.map(p => Array.isArray(p?.tags) ? { ...p, tags: [...new Set(p.tags.map(label))] } : p);
 };
+const normTagList = (list) => normPlayTags([{ tags: Array.isArray(list) ? list : [] }])[0].tags;
 
 export default function App() {
   const [session, setSession] = useState(undefined);
