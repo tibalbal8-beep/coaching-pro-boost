@@ -728,7 +728,7 @@ function useStore(sport = DEFAULT_SPORT) {
       try {
         let pb = await storage.get(playsKey);
         if (!pb) { const legacy = await storage.get("plays"); if (legacy) pb = legacy; }
-        setPlays(pb ? JSON.parse(pb.value) : []);
+        setPlays(normPlayTags(pb ? JSON.parse(pb.value) : []));
       } catch { hadError = true; }
       setCoreLoaded(true);
       try {
@@ -982,6 +982,7 @@ function useStore(sport = DEFAULT_SPORT) {
   const saveLeagueData = (next) => saveSharedJson(leagueDataKey, setLeagueData, next);
   const saveTeamAnalyses = (next) => { setTeamAnalyses(next); persist(teamAnalysesKey, JSON.stringify(next)); };
   const savePlays = async (next) => {
+    next = normPlayTags(next);
     for (const play of next) {
       for (const img of play.images || []) {
         if (img.file?.data) {
@@ -11245,7 +11246,6 @@ function PlayStudio({ initial, onSave, onCancel, cpbAlert }) {
           <div className="hidden sm:flex flex-col gap-2 w-28 shrink-0">
             {steps.map((s, i) => (
               <button key={s.id} onClick={() => { setCur(i); setSel(null); }} className={`text-left rounded-xl p-1.5 border-2 bg-white ${i === cur ? "border-[#9db4ff] ring-2 ring-[#9db4ff]/40" : "border-[#1B2A4A]/10"}`}>
-                <div className="text-[10px] font-extrabold text-[#1B2A4A] mb-1">ÉTAPE {i + 1}</div>
                 <svg viewBox={studioVB(dims)} className="w-full rounded"><g dangerouslySetInnerHTML={{ __html: studioBgEl(bgSrc, dims, bg) }} /><g dangerouslySetInnerHTML={{ __html: studioInner(s) }} /></svg>
               </button>
             ))}
@@ -19929,6 +19929,22 @@ function SharedPlayCollectionPublicView({ token }) {
     </div>
   );
 }
+
+// Mots-clés du Playbook regroupés : variantes d'un même mot-clé ("E_horn", "horn" ; "STEPUP42", "Step up 42"...)
+// -> une seule forme, la plus lisible (sans E_, avec espaces, pas tout en majuscules), première lettre en majuscule.
+const PLAY_TAG_SAME = { diamant: "diamand" };
+const playTagKey = (t) => { const k = String(t).trim().toLowerCase().replace(/^e_/, "").replace(/[^a-z0-9à-ÿ]/g, ""); return PLAY_TAG_SAME[k] || k; };
+const playTagScore = (t) => (/^e_/i.test(t) ? 0 : 4) + (/\s/.test(t) ? 2 : 0) + (t !== t.toUpperCase() ? 2 : 0) + (/^[A-ZÀ-Ý]/.test(t) ? 1 : 0);
+const normPlayTags = (list) => {
+  list = Array.isArray(list) ? list : [];
+  const best = {};
+  list.forEach(p => (Array.isArray(p?.tags) ? p.tags : []).forEach(t => {
+    const k = playTagKey(t), sc = playTagScore(String(t).trim());
+    if (!best[k] || sc > best[k].s) best[k] = { s: sc, v: String(t).trim().replace(/^e_/i, "") };
+  }));
+  const label = (t) => { const v = best[playTagKey(t)]?.v || String(t).trim(); return v.charAt(0).toUpperCase() + v.slice(1); };
+  return list.map(p => Array.isArray(p?.tags) ? { ...p, tags: [...new Set(p.tags.map(label))] } : p);
+};
 
 export default function App() {
   const [session, setSession] = useState(undefined);
